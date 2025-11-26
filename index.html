@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>抖音电商节日营销联合复盘大屏</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script src="https://cdn.jsdelivr.net/npm/echarts@5/dist/echarts.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/echarts/map/js/china.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4/dist/html2canvas.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jspdf@2.5/dist/jspdf.umd.min.js"></script>
+<style>
+:root{--theme:#ff6b6b;--gap:20px;--radius:8px;--shadow:0 2px 12px rgba(0,0,0,.08)}
+*{box-sizing:border-box}body{margin:0;background:#f4f6f8;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial}
+header{position:sticky;top:0;z-index:999;background:#fff;box-shadow:var(--shadow);padding:12px var(--gap);display:flex;align-items:center;justify-content:space-between}
+header h1{font-size:24px;margin:0;color:var(--theme)}
+#toolBar button{margin-left:8px;padding:6px 12px;border:1px solid #ddd;border-radius:4px;background:#fff;cursor:pointer}
+#toolBar button:hover{border-color:var(--theme);color:var(--theme)}
+.container{max-width:1440px;margin:auto;padding:var(--gap)}
+.ctrl{background:#fff;border-radius:var(--radius);padding:12px var(--gap);margin-bottom:var(--gap);box-shadow:var(--shadow);display:flex;align-items:center;gap:15px}
+.ctrl label{font-weight:500}
+.grid{display:grid;grid-template-columns:repeat(12,1fr);gap:var(--gap)}
+.grid>section{background:#fff;border-radius:var(--radius);box-shadow:var(--shadow);padding:var(--gap)}
+.col-3{grid-column:span 3}.col-4{grid-column:span 4}.col-6{grid-column:span 6}.col-12{grid-column:span 12}
+.chart{height:320px}h3{margin:0 0 12px;font-size:18px;color:#333}
+.num{font-size:32px;font-weight:700;color:var(--theme)}.tip{font-size:14px;color:#666}
+/* 桑基图容器需额外高度 */
+#sankey{height:420px}
+</style>
+<base target="_blank">
+</head>
+<body>
+<header>
+  <h1>抖音电商节日营销联合复盘大屏</h1>
+  <div id="toolBar">
+    <button onclick="switchFest('nf')">广东年货节</button>
+    <button onclick="switchFest('dw')">端午市集</button>
+    <button onclick="exportPPT()">导出 PDF</button>
+  </div>
+</header>
+
+<div class="container">
+  <!-- 控制栏 -->
+  <div class="ctrl">
+    <label>节日切换：</label>
+    <select id="festSelect" onchange="switchFest(this.value)">
+      <option value="nf">广东年货节</option>
+      <option value="dw">端午市集</option>
+    </select>
+    <label>城市筛选：</label>
+    <select id="citySelect" onchange="updateCity()">
+      <option value="all">全部</option>
+      <option value="佛山">佛山</option>
+      <option value="昆明">昆明</option>
+      <option value="沧州">沧州</option>
+      <option value="珠海">珠海</option>
+    </select>
+  </div>
+
+  <!-- 核心指标卡片 -->
+  <div class="grid">
+    <section class="col-3">
+      <h3>总参与商家</h3>
+      <div class="num" id="k1">344</div>
+      <div class="tip">线上+线下</div>
+    </section>
+    <section class="col-3">
+      <h3>总 GMV</h3>
+      <div class="num" id="k2">5600万</div>
+      <div class="tip">B7 鲜食生活</div>
+    </section>
+    <section class="col-3">
+      <h3>整体 ROI</h3>
+      <div class="num" id="k3">138.1</div>
+      <div class="tip">投流/产出</div>
+    </section>
+    <section class="col-3">
+      <h3>爆发系数</h3>
+      <div class="num" id="k4">144.6%</div>
+      <div class="tip">服务商绑定商家</div>
+    </section>
+  </div>
+
+  <!-- 地图 + 雷达 -->
+  <div class="grid">
+    <section class="col-6">
+      <h3>城市 GMV 热力 & 产业带 POI</h3>
+      <div id="mapChart" class="chart"></div>
+    </section>
+    <section class="col-6">
+      <h3>年货节 vs 端午市集 多维对比</h3>
+      <div id="radarChart" class="chart"></div>
+    </section>
+  </div>
+
+  <!-- 达人流量桑基图 -->
+  <section class="col-12">
+    <h3>达人梯队流量走向（曝光→成交）</h3>
+    <div id="sankey" class="chart"></div>
+  </section>
+
+  <!-- 货盘矩阵 + 趋势 -->
+  <div class="grid">
+    <section class="col-6">
+      <h3>货盘矩阵：价格×毛利率×销量</h3>
+      <div id="scatterChart" class="chart"></div>
+    </section>
+    <section class="col-6">
+      <h3>活动期间 GMV 趋势</h3>
+      <div id="lineChart" class="chart"></div>
+    </section>
+  </div>
+</div>
+
+<script>
+/* ======= 数据池 ======= */
+const db = {
+  nf:{ /* 年货节 */
+    k1:'306',k2:'1.28亿',k3:'217.3',k4:'158%',
+    map:[{name:'广东',value:12800}],
+    radar:[
+      {name:'年货节',value:[95,92,88,90,85,80,88,94]},
+      {name:'端午市集',value:[85,88,95,92,90,85,90,88]}
+    ],
+    sankey:{
+      nodes:[
+        {name:'超头部曝光'},{name:'头部曝光'},{name:'腰部曝光'},
+        {name:'进入直播间'},{name:'点击商详'},{name:'成交'},
+        {name:'超头成交'},{name:'头部成交'},{name:'腰部成交'}
+      ],
+      links:[
+        {source:'超头部曝光',target:'进入直播间',value:1200},
+        {source:'头部曝光',target:'进入直播间',value:800},
+        {source:'腰部曝光',target:'进入直播间',value:600},
+        {source:'进入直播间',target:'点击商详',value:2000},
+        {source:'点击商详',target:'成交',value:1000},
+        {source:'成交',target:'超头成交',value:500},
+        {source:'成交',target:'头部成交',value:300},
+        {source:'成交',target:'腰部成交',value:200}
+      ]
+    },
+    scatter:[
+      [120,25,880,'粽子礼盒'],
+      [98,30,650,'腊肉'],
+      [220,35,400,'陈皮']
+    ],
+    line:[820,932,901,934,1290,1330,1320]
+  },
+  dw:{ /* 端午市集 */
+    k1:'344',k2:'5600万',k3:'138.1',k4:'144.6%',
+    map:[
+      {name:'广东',value:1400},
+      {name:'云南',value:4800},
+      {name:'河北',value:165}
+    ],
+    radar:[
+      {name:'年货节',value:[85,88,95,92,90,85,90,88]},
+      {name:'端午市集',value:[95,92,88,90,85,80,88,94]}
+    ],
+    sankey:{
+      nodes:[
+        {name:'超头部曝光'},{name:'头部曝光'},{name:'腰部曝光'},
+        {name:'进入直播间'},{name:'点击商详'},{name:'成交'},
+        {name:'超头成交'},{name:'头部成交'},{name:'腰部成交'}
+      ],
+      links:[
+        {source:'超头部曝光',target:'进入直播间',value:800},
+        {source:'头部曝光',target:'进入直播间',value:600},
+        {source:'腰部曝光',target:'进入直播间',value:400},
+        {source:'进入直播间',target:'点击商详',value:1500},
+        {source:'点击商详',target:'成交',value:800},
+        {source:'成交',target:'超头成交',value:400},
+        {source:'成交',target:'头部成交',value:250},
+        {source:'成交',target:'腰部成交',value:150}
+      ]
+    },
+    scatter:[
+      [60,20,1200,'康乃馨'],
+      [45,22,900,'艾草花环'],
+      [50,18,700,'向日葵']
+    ],
+    line:[620,732,701,734,890,930,920]
+  }
+};
+
+/* ======= 图表初始化 ======= */
+const mapChart   = echarts.init(document.getElementById('mapChart'));
+const radarChart = echarts.init(document.getElementById('radarChart'));
+const sankeyChart= echarts.init(document.getElementById('sankey'));
+const scatterChart=echarts.init(document.getElementById('scatterChart'));
+const lineChart  = echarts.init(document.getElementById('lineChart'));
+
+/* 地图 */
+function renderMap(){
+  mapChart.setOption({
+    tooltip:{trigger:'item',formatter:'{b}: {c}万'},
+    visualMap:{min:0,max:5000,inRange:{color:['#e0f2f1','#00796b']}},
+    geo:{map:'china',roam:true,zoom:1.2},
+    series:[{type:'scatter',coordinateSystem:'geo',data:db[ fest ].map,symbolSize:val=>Math.sqrt(val)/2}]
+  });
+}
+/* 雷达 */
+function renderRadar(){
+  radarChart.setOption({
+    tooltip:{},
+    legend:{data:['年货节','端午市集'],bottom:0},
+    radar:{
+      indicator:[
+        {name:'文化赋能',max:100},{name:'场景创新',max:100},{name:'达人运营',max:100},
+        {name:'资源整合',max:100},{name:'货盘力',max:100},{name:'ROI',max:100},
+        {name:'爆发系数',max:100},{name:'产业带深度',max:100}
+      ]
+    },
+    series:[{type:'radar',data:db[ fest ].radar}]
+  });
+}
+/* 桑基 */
+function renderSankey(){
+  sankeyChart.setOption({
+    series:[{
+      type:'sankey',
+      layout:'none',
+      emphasis:{focus:'adjacency'},
+      data:db[ fest ].sankey.nodes,
+      links:db[ fest ].sankey.links
+    }]
+  });
+}
+/* 散点 */
+function renderScatter(){
+  scatterChart.setOption({
+    tooltip:{formatter:params=>`${params.data[3]}<br>客单价:${params.data[0]} 毛利率:${params.data[1]}% 销量:${params.data[2]}`},
+    xAxis:{name:'客单价（元）',nameLocation:'middle',nameGap:30},
+    yAxis:{name:'毛利率（%）',nameLocation:'middle',nameGap:30},
+    series:[{type:'scatter',symbolSize:data=>data[2]/20,data:db[ fest ].scatter,itemStyle:{color:'#ff6b6b'}}]
+  });
+}
+/* 趋势折线 */
+function renderLine(){
+  lineChart.setOption({
+    xAxis:{type:'category',data:['D1','D2','D3','D4','D5','D6','D7']},
+    yAxis:{name:'GMV（万元）'},
+    series:[{type:'line',smooth:true,data:db[ fest ].line,areaStyle:{opacity:.3,color:'#ffa000'}}]
+  });
+}
+
+/* ======= 切换节日 ======= */
+let fest = 'dw'; // 默认端午
+function switchFest(f){
+  fest = f;
+  document.getElementById('festSelect').value = f;
+  /* 更新指标卡片 */
+  ['k1','k2','k3','k4'].forEach(k=>document.getElementById(k).innerText=db[f][k]);
+  renderMap();renderRadar();renderSankey();renderScatter();renderLine();
+}
+/* 城市下钻（示例：仅高亮） */
+function updateCity(){
+  const city = document.getElementById('citySelect').value;
+  const op = mapChart.getOption();
+  op.series[0].data = city==='all' ? db[fest].map : db[fest].map.filter(i=>i.name.includes(city));
+  mapChart.setOption(op);
+}
+
+/* ======= 导出 PDF ======= */
+function exportPPT(){
+  const pdf = new jspdf.jsPDF('l','px',[1920,1080]);
+  html2canvas(document.querySelector('.container'),{scale:2}).then(canvas=>{
+    pdf.addImage(canvas.toDataURL('image/png'),'PNG',0,0,1920,1080);
+    pdf.save('抖音电商节日复盘大屏.pdf');
+  });
+}
+
+/* 首次渲染 */
+switchFest('dw');
+</script>
+</body>
+</html>
